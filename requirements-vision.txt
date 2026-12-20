@@ -1,0 +1,2 @@
+# Install the CPU build from the PyTorch wheel index if needed.
+torch>=2.6
