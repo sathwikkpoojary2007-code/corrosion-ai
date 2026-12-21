@@ -117,6 +117,11 @@ if page == "Overview":
 
 elif page == "Data management":
     section("Data management", "Import, inspect and validate corrosion observations.")
+    activated = st.session_state.pop("dataset_activation_message", None)
+    if activated:
+        st.toast(activated, icon="✅")
+        st.success(activated)
+        st.info("Open Feature engineering to review the active inputs, then Model training to train models for this dataset.")
     st.download_button("Download synthetic sample CSV", sample_data().to_csv(index=False), "synthetic_corrosion.csv", "text/csv")
     st.caption("Required CSV columns: temperature, ph, humidity, exposure_days, material, corrosion_rate. Units: °C, %, days and mm/year. Optional alloy/property columns may be numeric or categorical.")
     uploaded = st.file_uploader("Upload corrosion CSV", type="csv")
@@ -138,12 +143,14 @@ elif page == "Data management":
         st.dataframe(pd.DataFrame([report]), hide_index=True)
         st.dataframe(cleaned.head(100), hide_index=True)
         st.download_button("Download cleaned dataset", cleaned.to_csv(index=False), "cleaned_corrosion.csv", "text/csv")
+        st.caption("Use the cleaned dataset as the active dataset for analysis and training.")
         if st.button("Use cleaned dataset", type="primary"):
             st.session_state.df = cleaned
             st.session_state.raw = raw
             st.session_state.source = f"Uploaded · {uploaded.name}" if uploaded else st.session_state.source
             st.session_state.features = [col for col in cleaned if col != TARGET and cleaned[col].notna().any()]
             st.session_state.bundle = None
+            st.session_state.dataset_activation_message = f"Cleaned dataset activated: {len(cleaned):,} records."
             st.rerun()
     except ValueError as exc:
         st.error(str(exc))
