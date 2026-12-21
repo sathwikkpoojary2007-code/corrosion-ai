@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from data import sample_data, clean_data, REQUIRED, TARGET, LABELS, LIMITS
+from data import sample_data, clean_data, append_observations, REQUIRED, TARGET, LABELS, LIMITS
 from model import train, save, load, ARTIFACT
 from report import prediction_pdf
 
@@ -125,14 +125,28 @@ elif page == "Data management":
     st.download_button("Download synthetic sample CSV", sample_data().to_csv(index=False), "synthetic_corrosion.csv", "text/csv")
     st.caption("Required CSV columns: temperature, ph, humidity, exposure_days, material, corrosion_rate. Units: °C, %, days and mm/year. Optional alloy/property columns may be numeric or categorical.")
     uploaded = st.file_uploader("Upload corrosion CSV", type="csv")
+    import_mode = st.radio("Import mode", ["Replace dataset", "Append to active dataset"], horizontal=True,
+                           help="Replace uses only the uploaded CSV. Append combines the uploaded CSV with the active dataset and validates the combined observations.")
     missing = st.radio("Missing values", ["Impute predictors", "Drop incomplete rows"], horizontal=True)
     raw = st.session_state.raw
+    appending = uploaded is not None and import_mode == "Append to active dataset"
+    st.caption(f"Active dataset: {len(df):,} records")
     if uploaded:
         try:
             raw = pd.read_csv(uploaded)
         except Exception as exc:
             st.error(f"CSV could not be read: {exc}")
             st.stop()
+        st.caption(f"Uploaded CSV: {len(raw):,} records")
+        if appending:
+            try:
+                raw = append_observations(df, raw)
+            except ValueError as exc:
+                st.error(str(exc))
+                st.stop()
+            st.caption(f"Combined dataset before validation: {len(raw):,} records")
+    elif import_mode == "Append to active dataset":
+        st.info("Upload a CSV to append its records to the active dataset.")
     a,b,c = st.columns(3)
     a.metric("Rows",len(raw)); b.metric("Columns",len(raw.columns)); c.metric("Missing cells",int(raw.isna().sum().sum()))
     st.dataframe(raw.head(100), hide_index=True)
@@ -141,13 +155,22 @@ elif page == "Data management":
         cleaned, report = clean_data(raw, missing)
         st.subheader("Validation results")
         st.dataframe(pd.DataFrame([report]), hide_index=True)
+        st.metric("Cleaned records", f"{len(cleaned):,}",
+                  delta=len(cleaned) - len(df) if appending else None)
         st.dataframe(cleaned.head(100), hide_index=True)
         st.download_button("Download cleaned dataset", cleaned.to_csv(index=False), "cleaned_corrosion.csv", "text/csv")
         st.caption("Use the cleaned dataset as the active dataset for analysis and training.")
-        if st.button("Use cleaned dataset", type="primary"):
+        if st.button("Use cleaned dataset", type="primary",
+                     disabled=uploaded is None and import_mode == "Append to active dataset"):
+            if appending and cleaned.equals(df):
+                st.session_state.dataset_activation_message = f"No new unique records added. Active dataset: {len(df):,} records."
+                st.rerun()
             st.session_state.df = cleaned
             st.session_state.raw = raw
-            st.session_state.source = f"Uploaded · {uploaded.name}" if uploaded else st.session_state.source
+            if appending:
+                st.session_state.source = f"Combined · {st.session_state.source} + {uploaded.name}"
+            elif uploaded:
+                st.session_state.source = f"Uploaded · {uploaded.name}"
             st.session_state.features = [col for col in cleaned if col != TARGET and cleaned[col].notna().any()]
             st.session_state.bundle = None
             st.session_state.dataset_activation_message = f"Cleaned dataset activated: {len(cleaned):,} records."

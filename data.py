@@ -30,7 +30,7 @@ def sample_data(n=1200, seed=42):
         "exposure_days": days, "material": materials[i], "chromium_pct": cr,
         "nickel_pct": ni, TARGET: rate}).round(5)
 
-def clean_data(raw, missing="Impute predictors"):
+def validate_columns(raw):
     df = raw.copy()
     df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
     if df.columns.duplicated().any():
@@ -38,6 +38,15 @@ def clean_data(raw, missing="Impute predictors"):
     absent = set(REQUIRED) - set(df.columns)
     if absent:
         raise ValueError(f"Missing required columns: {', '.join(sorted(absent))}")
+    return df
+
+
+def append_observations(active, uploaded):
+    return pd.concat([validate_columns(active), validate_columns(uploaded)], ignore_index=True)
+
+
+def clean_data(raw, missing="Impute predictors"):
+    df = validate_columns(raw)
     duplicates = int(df.duplicated().sum())
     df = df.drop_duplicates().copy()
     invalid = pd.Series(False, index=df.index)
